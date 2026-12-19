@@ -907,6 +907,23 @@ details[open] > summary { margin-bottom: 8px; }
     ['p', 's'].forEach(function (k) { document.getElementById('save-' + k).textContent = '画像を表示'; });
   }
   getDl().then(function (m) { if (m === null) setImageMode(); });
+  function canShareFiles(blob, name) {
+    try {
+      if (!(window.matchMedia && window.matchMedia('(pointer:coarse)').matches)) return false;
+      if (!navigator.canShare || !navigator.share) return false;
+      return navigator.canShare({ files: [new File([blob], name, { type: 'application/pdf' })] });
+    } catch (e) { return false; }
+  }
+  function offerShare(kind, blob, name) {   /* 共有は、押した直後でないと開けないので、作ったあとにもう一度ボタンを押してもらう */
+    var box = document.getElementById('out-' + kind); box.innerHTML = '';
+    var bt = document.createElement('button'); bt.type = 'button'; bt.className = 'btn primary'; bt.textContent = 'PDFを保存する';
+    bt.addEventListener('click', async function () {
+      try { await navigator.share({ files: [new File([blob], name, { type: 'application/pdf' })] }); rowMsg(kind, '保存しました：' + name); }
+      catch (e) { if (e && e.name === 'AbortError') rowMsg(kind, '保存をキャンセルしました。'); else rowMsg(kind, '共有メニューを開けませんでした。もう一度押してください。', true); }
+    });
+    var tip = document.createElement('p'); tip.textContent = '共有メニューが出たら「ファイルに保存」を選んでください。';
+    box.appendChild(bt); box.appendChild(tip);
+  }
   function clearOut() { ['p', 's'].forEach(function (k) { var o = document.getElementById('out-' + k); if (o) o.innerHTML = ''; }); }
   async function buildImage(kind) {
     if (!window.html2canvas) throw new Error('lib');
@@ -950,6 +967,11 @@ details[open] > summary { margin-bottom: 8px; }
       }
       var blob = await buildPdf([kind]);
       var name = pdfName(kind);
+      if (mode === 'file' && canShareFiles(blob, name)) {   /* スマホのブラウザ: 共有メニューから「ファイルに保存」してもらう */
+        offerShare(kind, blob, name);
+        rowMsg(kind, 'PDFを作りました。下のボタンで保存してください。');
+        return;
+      }
       await deliver(blob, name);
       rowMsg(kind, '保存しました：' + name);
     } catch (err) {
